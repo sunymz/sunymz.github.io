@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, Crown, Server, Users } from 'lucide-react';
+import { Calendar, Crown, Users } from 'lucide-react';
 import DiscordIcon from '../components/DiscordIcon';
 
 type GuildStats = { online: number };
