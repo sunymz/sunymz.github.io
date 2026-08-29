@@ -107,12 +107,10 @@ const CommissionBoard = ({ onNavigate }: CommissionBoardProps) => {
         'Everything in the Standard package',
         'Join, leave, ban & boost message automation',
         'Live stream notifications',
-        'Server security system',
+        'Simple security system',
         'Ticket system',
         'Activity logs',
-        'Moderation logs',
-        'Invite logs',
-        'Optimized bots & server automation',
+        'Optimized bots',
       ],
     },
     {
@@ -123,10 +121,10 @@ const CommissionBoard = ({ onNavigate }: CommissionBoardProps) => {
       period: 'Setup',
       features: [
         'Everything in the Advanced package',
-        'Custom server aesthetic (theme colors, channel names, emoji, etc.)',
+        'Custom server aesthetic (theme colors, channel names, discord content placements, etc.)',
         'Advanced welcome system with auto welcome banner/image',
         'Auto response / FAQ bot',
-        'Giveaway system',
+        'Advanced security system',
         'Mini games bot',
         'Server structure redesigned for a professional look',
         'Free maintenance services for 3 months after setup',
@@ -357,11 +355,11 @@ const CommissionBoard = ({ onNavigate }: CommissionBoardProps) => {
                   <div className="text-accent text-xs font-mono mb-3">US$15</div>
                   <p className="text-xs text-muted-foreground mb-3">
                     <span className="text-accent font-medium block mb-0.5">Highlights</span>
-                    Standard + tickets, security, automation, notifications, and full logging
+                    Standard + tickets, simple security, notifications, and simple logging
                   </p>
                   <p className="text-xs text-muted-foreground">
                     <span className="text-accent font-medium block mb-0.5">Value</span>
-                    Adds moderation, tickets, security, and automation for active communities.
+                    Adds moderation, tickets and simple security for active communities.
                   </p>
                 </div>
                 <div className="bg-muted/50 p-4 rounded-xl border border-accent/50">
@@ -370,7 +368,7 @@ const CommissionBoard = ({ onNavigate }: CommissionBoardProps) => {
                   <div className="text-accent text-xs font-mono mb-3">US$20</div>
                   <p className="text-xs text-muted-foreground mb-3">
                     <span className="text-accent font-medium block mb-0.5">Highlights</span>
-                    Advanced + custom aesthetics, welcome banners, giveaways, and mini games
+                    Advanced + custom aesthetics, welcome banners, advanced security, and professional features
                   </p>
                   <p className="text-xs text-muted-foreground">
                     <span className="text-accent font-medium block mb-0.5">Value</span>
