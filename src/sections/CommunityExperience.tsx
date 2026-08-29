@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, Crown, Users } from 'lucide-react';
+import { Calendar, Crown, Server, Users } from 'lucide-react';
 import DiscordIcon from '../components/DiscordIcon';
 
 type GuildStats = { online: number };
@@ -65,6 +65,19 @@ const servers = [
     description:
       'Small-scale private Discord server built for the board of Shinna Faultline\'s staff.',
     tags: ['Vtuber', 'Community'],
+  },
+  {
+    name: 'Balai Meisyarakat',
+    subtitle: 'Mei Dyanira\'s Discord Server',
+    est: 'Est. Aug 2026',
+    members: '163',
+    online: '20',
+    guildId: '1538004143015460944',
+    role: 'Head Admin (Server Manager)',
+    link: 'https://dsc.gg/meidyanira',
+    description:
+      'Community server supporting Mei Dyanira.',
+    tags: ['Vtuber', 'Community', 'Indie Vtuber'],
   },
 ];
 
