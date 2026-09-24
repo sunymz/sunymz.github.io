@@ -79,6 +79,19 @@ const servers = [
       'Community server supporting Mei Dyanira.',
     tags: ['Vtuber', 'Community', 'Indie Vtuber'],
   },
+  {
+    name: 'Keluarga Basement Yami',
+    subtitle: 'Arikyami\'s Discord Server',
+    est: 'Est. Sep 2026',
+    members: '220',
+    online: '20',
+    guildId: '1547512778233872456',
+    role: 'Head Admin (Server Manager)',
+    link: 'https://dsc.gg/arikyami',
+    description:
+      'Community server supporting Arikyami.',
+    tags: ['Vtuber', 'Community', 'Indie Vtuber'],
+  },
 ];
 
 const CommunityExperience = () => {
