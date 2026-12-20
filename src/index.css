@@ -3,18 +3,23 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-nerv-display: "Oswald", "Barlow Condensed", sans-serif;
+  --font-nerv-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @layer base {
   html {
     background-color: #000000;
-    color: #f4f4f5;
+    color: #ff9900;
     color-scheme: dark;
   }
 
   body {
     margin: 0;
     background-color: #000000;
-    color: #f4f4f5;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    color: #ff9900;
+    font-family: var(--font-nerv-mono);
   }
 
   :focus-visible {
@@ -23,7 +28,7 @@
   }
 
   ::selection {
-    background: rgba(255, 153, 0, 0.28);
+    background: rgba(255, 153, 0, 0.3);
     color: #ffffff;
   }
 }

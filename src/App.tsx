@@ -1,190 +1,284 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Badge,
   Button,
-  Divider,
-  HexGridBackground,
-  MonitorOverlay,
-  NavigationTabs,
+  Card,
+  Drawer,
+  EmergencyBanner,
   NervToastProvider,
   SegmentDisplay,
+  StatusStamp,
+  SurveillanceGrid,
   SystemDialog,
-  TargetingContainer,
   TerminalDisplay,
   Toggle,
   useToast,
 } from "@mdrbx/nerv-ui";
+import type { MagiVote, SurveillanceFeed } from "@mdrbx/nerv-ui";
 import { Github, RefreshCw, Twitter } from "lucide-react";
 import DiscordIcon from "./components/DiscordIcon";
+import {
+  DomainChannelCard,
+  GuildFeedTexture,
+  OperatorConsensusBraid,
+  PhaseRailColumn,
+  displayFont,
+  monoFont,
+  type DomainChannelProfile,
+} from "./components/SurveillanceDeck";
 import { useContent } from "./hooks/useContent";
 import { useDiscordStats } from "./hooks/useDiscordStats";
 import { useGitHubStats } from "./hooks/useGitHubStats";
 import CommissionsPanel from "./panels/CommissionsPanel";
 import EnvironmentPanel from "./panels/EnvironmentPanel";
 import ExperiencePanel from "./panels/ExperiencePanel";
-import OverviewPanel from "./panels/OverviewPanel";
 import ProjectsPanel from "./panels/ProjectsPanel";
 
-type TabId = "overview" | "projects" | "environment" | "experience" | "commissions";
+type DrawerKey = "projects" | "environment" | "experience" | "commissions" | null;
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "overview", label: "OVERVIEW" },
-  { id: "projects", label: "PROJECTS" },
-  { id: "environment", label: "ENVIRONMENT" },
-  { id: "experience", label: "EXPERIENCE" },
-  { id: "commissions", label: "COMMISSIONS" },
-];
-
-function getWibSecondsOfDay(): number {
+function formatWibClock(): string {
   const now = new Date();
-  const wibMs = now.getTime() + 7 * 3600 * 1000;
-  const wib = new Date(wibMs);
-  return wib.getUTCHours() * 3600 + wib.getUTCMinutes() * 60 + wib.getUTCSeconds();
+  const wib = new Date(now.getTime() + 7 * 3600 * 1000);
+  return `${String(wib.getUTCHours()).padStart(2, "0")}:${String(wib.getUTCMinutes()).padStart(2, "0")}:${String(wib.getUTCSeconds()).padStart(2, "0")}`;
 }
 
-function CommandCenter() {
+function SurveillanceCommandDeck() {
   const { addToast } = useToast();
   const { content, source, reload: reloadContent } = useContent();
   const github = useGitHubStats(content.operator.githubUsername);
   const discord = useDiscordStats(content.communityServers);
 
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [tick, setTick] = useState(0);
+  const [clock, setClock] = useState(() => formatWibClock());
+  const [activeDrawer, setActiveDrawer] = useState<DrawerKey>(null);
   const [tosOpen, setTosOpen] = useState(false);
-  const [wibSeconds, setWibSeconds] = useState<number>(() => getWibSecondsOfDay());
-  const [hudFx, setHudFx] = useState<boolean>(() => {
+  const [liveFx, setLiveFx] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   });
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setWibSeconds(getWibSecondsOfDay());
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+    const clockTimer = window.setInterval(() => setClock(formatWibClock()), 1000);
+    const tickTimer = liveFx
+      ? window.setInterval(() => setTick((v) => v + 1), 1600)
+      : undefined;
+
+    return () => {
+      window.clearInterval(clockTimer);
+      if (tickTimer !== undefined) window.clearInterval(tickTimer);
+    };
+  }, [liveFx]);
 
   const openExternal = (url: string) => {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const handleSyncAll = async () => {
+  const handleSync = async () => {
     await Promise.all([reloadContent(), github.refresh(), discord.refresh()]);
     addToast({
-      message: "TELEMETRY SYNCHRONIZED — Refreshed content.json, GitHub repos & Discord presence.",
+      message: "TELEMETRY SYNCED — Refreshed content.json, GitHub repos & Discord presence.",
       variant: "info",
       duration: 3000,
     });
   };
 
+  const repoCount = github.data?.publicRepos ?? content.notableProjects.length;
+  const starCount = github.data?.totalStars ?? 0;
+
+  const domainChannels: DomainChannelProfile[] = useMemo(
+    () => [
+      {
+        id: "projects",
+        designation: "CH-00 // SOFTWARE",
+        name: "ENGINEERING",
+        plug: `GITHUB @${content.operator.githubUsername.toUpperCase()}`,
+        unit: "MONITOR 00",
+        status: `REPOS ${repoCount}`,
+        telemetry: `API · DASHBOARDS · ${starCount} STARS`,
+        metricLine: `${repoCount} REPOS // ${content.notableProjects.length} CURATED`,
+        theme: {
+          accent: "#00F6FF",
+          border: "rgba(0, 246, 255, 0.34)",
+          tint: "linear-gradient(180deg, rgba(12, 74, 184, 0.34), rgba(4, 8, 24, 0.2) 38%, rgba(0, 0, 0, 0.84))",
+          color: "cyan",
+          backdrop: "radar",
+        },
+      },
+      {
+        id: "environment",
+        designation: "CH-01 // ENV-DATA",
+        name: "ATMOSPHERE",
+        plug: "SENSOR QA/QC",
+        unit: "MONITOR 01",
+        status: `${content.envProjects.length} STUDIES`,
+        telemetry: "AOD · PM2.5 · BLACK CARBON",
+        metricLine: `${content.envProjects.length} RESEARCH & PIPELINE TRACKS`,
+        theme: {
+          accent: "#7B8DFF",
+          border: "rgba(123, 141, 255, 0.34)",
+          tint: "linear-gradient(180deg, rgba(28, 20, 108, 0.32), rgba(4, 8, 24, 0.16) 40%, rgba(0, 0, 0, 0.84))",
+          color: "orange",
+          backdrop: "wave",
+        },
+      },
+      {
+        id: "commissions",
+        designation: "CH-02 // SERVICE",
+        name: "COMMISSIONS",
+        plug: "QUOTE BUILDER",
+        unit: "MONITOR 02",
+        status: "SLOTS OPEN",
+        telemetry: "DISCORD SETUP · TECH SUPPORT",
+        metricLine: "RP50K – RP200K // US$5 – US$20",
+        theme: {
+          accent: "#FF5B43",
+          border: "rgba(255, 91, 67, 0.34)",
+          tint: "linear-gradient(180deg, rgba(112, 26, 44, 0.3), rgba(12, 8, 18, 0.16) 40%, rgba(0, 0, 0, 0.86))",
+          color: "red",
+          backdrop: "grid",
+        },
+      },
+    ],
+    [content, repoCount, starCount],
+  );
+
+  const verdictIndex = tick % 3;
+  const consensusVotes: MagiVote[] = [
+    { name: "SOFTWARE-01", status: verdictIndex === 0 ? "accepted" : "computing" },
+    { name: "ATMOSPHERE-02", status: verdictIndex === 1 ? "accepted" : "idle" },
+    { name: "DISCORD-03", status: verdictIndex === 2 ? "accepted" : "computing" },
+  ];
+
+  const consensusLines: [string[], string[], string[]] = [
+    [
+      `github @${content.operator.githubUsername} // ${repoCount} public repos`,
+      "typescript, express, mysql, docker",
+      "apis & operational dashboards ready",
+    ],
+    [
+      `${content.envProjects.length} atmospheric & air-quality tracks`,
+      "sun-photometer aod & bam1020 pm2.5",
+      "low-cost sensor calibration qa/qc",
+    ],
+    [
+      `${discord.totalOnline} live online / ${discord.totalMembers} members`,
+      "3+ yrs community & server ops",
+      "discord setup commissions open",
+    ],
+  ];
+
+  const logLines = useMemo(
+    () => [
+      `SYS-INIT :: operator ${content.operator.callsign} (${content.operator.handle}) online`,
+      `CONTENT :: source=${source} // ${content.notableProjects.length} curated projects loaded`,
+      `GITHUB :: @${content.operator.githubUsername} sync ${github.loading ? "pending" : `${repoCount} repos / ${starCount} stars`}`,
+      `DISCORD :: widget relay ${discord.totalOnline} active across ${content.communityServers.length} guilds`,
+      `ENV-PIPE :: aod, pm2.5/pm10, black carbon & uv-ml datasets indexed`,
+      `COMMISSIONS :: basic/standard/advanced/professional tiers active`,
+      `SETTLEMENT :: trakteer, sociabuzz, paypal ready // tos enforced`,
+      `NODE-NET :: sonimp.com static edge gzip + immutable cache nominal`,
+    ],
+    [content, source, github.loading, repoCount, starCount, discord.totalOnline],
+  );
+
+  const terminalWindow = Array.from(
+    { length: 7 },
+    (_, index) => logLines[(tick + index) % logLines.length],
+  );
+
+  const guildTints = [
+    "linear-gradient(180deg, rgba(0, 246, 255, 0.2), rgba(0,0,0,0.82))",
+    "linear-gradient(180deg, rgba(255, 153, 0, 0.18), rgba(0,0,0,0.82))",
+    "linear-gradient(180deg, rgba(127, 255, 159, 0.18), rgba(0,0,0,0.82))",
+    "linear-gradient(180deg, rgba(255, 43, 29, 0.2), rgba(0,0,0,0.84))",
+  ];
+
+  const liveGuilds = content.communityServers.filter((s) => s.guildId).slice(0, 4);
+  const surveillanceFeeds: SurveillanceFeed[] = liveGuilds.map((srv, idx) => {
+    const online = (srv.guildId ? discord.liveOnline[srv.guildId] : undefined) ?? srv.online ?? 0;
+    return {
+      id: `GUILD-0${idx + 1}`,
+      label: srv.name,
+      subLabel: srv.subtitle,
+      status: online > 0 ? "active" : "warning",
+      children: (
+        <GuildFeedTexture
+          label={srv.est}
+          stat={`${online} ONLINE`}
+          tint={guildTints[idx % guildTints.length]}
+          onClick={() => setActiveDrawer("experience")}
+        />
+      ),
+    };
+  });
+
+  const drawerMeta: Record<
+    Exclude<DrawerKey, null>,
+    { title: string; color: "cyan" | "orange" | "green" }
+  > = {
+    projects: { title: "CH-00 // SOFTWARE ENGINEERING & LIVE GITHUB", color: "cyan" },
+    environment: { title: "CH-01 // ENVIRONMENTAL SCIENCE & AIR QUALITY", color: "orange" },
+    experience: { title: "GUILD TELEMETRY // DISCORD OPERATIONS", color: "green" },
+    commissions: { title: "CH-02 // INTERACTIVE COMMISSION QUOTE BUILDER", color: "orange" },
+  };
+
   return (
-    <div className="relative min-h-screen bg-black text-neutral-100">
-      {hudFx && (
-        <>
-          <HexGridBackground
-            color="#ff9900"
-            opacity={0.05}
-            hexSize={44}
-            animated={false}
-            className="pointer-events-none fixed inset-0 z-0"
-          />
-          <MonitorOverlay
-            color="orange"
-            opacity={0.08}
-            density="sparse"
-            animated={false}
-            className="pointer-events-none fixed inset-0 z-0"
-          />
-        </>
-      )}
+    <div className="min-h-screen bg-black pb-10 text-white">
+      {/* Top Tactical Header Band */}
+      <div className="relative overflow-hidden border-b border-[#FF2B1D]/25">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,43,29,0.16),transparent_34%),radial-gradient(circle_at_top_right,rgba(0,246,255,0.12),transparent_28%)]" />
 
-      <div className="relative z-10 mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-        {/* Top Operational Console Bar */}
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-orange-500/40 pb-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-lg font-bold tracking-widest text-orange-400">
-              {content.operator.callsign} // {content.operator.handle}
-            </span>
-            <Badge label="ONLINE" variant="success" size="sm" />
-            <Badge
-              label={source === "LIVE_JSON" ? "JSON LIVE" : "JSON CACHED"}
-              variant="info"
-              size="sm"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="hidden sm:block">
-              <SegmentDisplay
-                value={wibSeconds}
-                format="H:MM:SS"
-                color="orange"
-                size="sm"
-                label="WIB UTC+7"
-                blinkSeparator={hudFx}
-              />
-            </div>
-
-            <Toggle
-              checked={hudFx}
-              onChange={setHudFx}
-              label="HUD FX"
-              color="orange"
-              size="sm"
-            />
-
-            <Button
-              variant="terminal"
-              size="sm"
-              loading={github.loading || discord.loading}
-              onClick={handleSyncAll}
-              aria-label="Sync live telemetry"
-            >
-              <RefreshCw className="mr-1 inline h-3.5 w-3.5" />
-              SYNC
-            </Button>
-          </div>
-        </header>
-
-        {/* Operator Hero Strip */}
-        <section
-          aria-label="Operator profile"
-          className="mb-6 grid gap-4 lg:grid-cols-[1.15fr_1fr]"
-        >
-          <TargetingContainer label="OPERATOR DOSSIER // SONIMP.COM" color="orange">
-            <div className="flex h-full flex-col justify-between bg-neutral-950/90 p-5">
-              <div>
-                <h1 className="mb-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                  sunny <span className="text-orange-400">({content.operator.handle})</span>
-                </h1>
-                <p className="mb-3 text-xs uppercase tracking-wider text-cyan-400">
-                  {content.operator.role}
-                </p>
-                <p className="text-sm leading-relaxed text-neutral-300">
-                  {content.operator.summary}
-                </p>
+        <div className="relative mx-auto max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-end">
+            <div>
+              <div
+                className="text-[10px] uppercase tracking-[0.32em] text-[#FF2B1D]/80"
+                style={displayFont}
+              >
+                sonimp.com // operator command array
               </div>
+              <h1
+                className="mt-2 text-[2.2rem] uppercase leading-none tracking-[0.18em] text-[#FF9900] sm:text-[3rem] lg:text-[3.7rem]"
+                style={displayFont}
+              >
+                {content.operator.callsign} // {content.operator.handle}
+              </h1>
+              <p
+                className="mt-3 max-w-4xl text-[12px] leading-7 text-white/60 sm:text-[13px]"
+                style={monoFont}
+              >
+                {content.operator.role} — {content.operator.summary}
+              </p>
 
-              <div className="mt-5 flex flex-wrap items-center gap-2">
-                <Button variant="primary" size="sm" onClick={() => setActiveTab("projects")}>
-                  EXPLORE PROJECTS
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button variant="primary" size="sm" onClick={() => setActiveDrawer("projects")}>
+                  PROJECTS
                 </Button>
-                <Button variant="terminal" size="sm" onClick={() => setActiveTab("commissions")}>
-                  QUOTE BUILDER
+                <Button variant="terminal" size="sm" onClick={() => setActiveDrawer("environment")}>
+                  ATMOSPHERE
+                </Button>
+                <Button variant="terminal" size="sm" onClick={() => setActiveDrawer("experience")}>
+                  DISCORD OPS
+                </Button>
+                <Button variant="danger" size="sm" onClick={() => setActiveDrawer("commissions")}>
+                  COMMISSIONS
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setTosOpen(true)}>
+                  TOS
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => openExternal(content.operator.socials.github)}
-                  aria-label="GitHub profile"
+                  aria-label="GitHub"
                 >
                   <Github className="mr-1 inline h-3.5 w-3.5" />
-                  GITHUB
+                  GH
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => openExternal(content.operator.socials.x)}
-                  aria-label="X profile"
+                  aria-label="X"
                 >
                   <Twitter className="mr-1 inline h-3.5 w-3.5" />
                   X
@@ -193,120 +287,262 @@ function CommandCenter() {
                   variant="ghost"
                   size="sm"
                   onClick={() => openExternal(content.operator.socials.discord)}
-                  aria-label="Discord profile"
+                  aria-label="Discord"
                 >
-                  <DiscordIcon size={14} className="mr-1 inline" />
-                  DISCORD
+                  <DiscordIcon size={13} className="mr-1 inline" />
+                  DC
                 </Button>
               </div>
             </div>
-          </TargetingContainer>
 
-          <TerminalDisplay
-            title="LIVE SYSTEM BRIEF"
-            color="green"
-            prompt=">"
-            typewriter={hudFx}
-            typeSpeed={18}
-            lineDelay={180}
-            showCursor={hudFx}
-            lines={[
-              ...content.operator.terminalLines,
-              `LIVE REPOS: ${github.data ? github.data.publicRepos : "..."} // GUILDS ONLINE: ${discord.totalOnline}`,
-            ]}
-          />
-        </section>
+            <div className="grid gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="border border-[#FF2B1D]/25 bg-black/60 px-3 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.22em] text-white/40" style={monoFont}>
+                    repos
+                  </div>
+                  <div className="mt-1 text-2xl uppercase tracking-[0.16em] text-[#FF9900]" style={displayFont}>
+                    {String(repoCount).padStart(2, "0")}
+                  </div>
+                </div>
+                <div className="border border-[#FF2B1D]/25 bg-black/60 px-3 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.22em] text-white/40" style={monoFont}>
+                    online
+                  </div>
+                  <div className="mt-1 text-2xl uppercase tracking-[0.16em] text-[#00F6FF]" style={displayFont}>
+                    {discord.totalOnline}
+                  </div>
+                </div>
+                <div className="border border-[#FF2B1D]/25 bg-black/60 px-3 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.22em] text-white/40" style={monoFont}>
+                    wib clock
+                  </div>
+                  <div className="mt-1 text-sm uppercase tracking-[0.14em] text-[#7FFF9F]" style={displayFont}>
+                    {clock}
+                  </div>
+                </div>
+              </div>
 
-        {/* Primary Tabbed Navigation */}
-        <section aria-label="Console sections">
-          <div className="mb-6 overflow-x-auto">
-            <NavigationTabs
-              tabs={TABS}
-              activeTab={activeTab}
-              onTabChange={(id) => setActiveTab(id as TabId)}
-              color="orange"
-            />
-          </div>
-
-          <main>
-            {activeTab === "overview" && (
-              <OverviewPanel
-                content={content}
-                github={github.data}
-                githubLoading={github.loading}
-                githubError={github.error}
-                discordOnline={discord.totalOnline}
-                discordMembers={discord.totalMembers}
-              />
-            )}
-            {activeTab === "projects" && (
-              <ProjectsPanel
-                content={content}
-                liveRepos={github.data?.repos ?? []}
-                githubLoading={github.loading}
-              />
-            )}
-            {activeTab === "environment" && <EnvironmentPanel content={content} />}
-            {activeTab === "experience" && (
-              <ExperiencePanel
-                content={content}
-                liveOnline={discord.liveOnline}
-                totalOnline={discord.totalOnline}
-                totalMembers={discord.totalMembers}
-                loading={discord.loading}
-                onRefresh={discord.refresh}
-              />
-            )}
-            {activeTab === "commissions" && (
-              <CommissionsPanel content={content} onOpenTos={() => setTosOpen(true)} />
-            )}
-          </main>
-        </section>
-
-        {/* Footer */}
-        <footer className="mt-12">
-          <Divider color="orange" />
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-400">
-            <span>
-              &copy; {new Date().getFullYear()} {content.operator.callsign} (
-              {content.operator.handle}) · sonimp.com
-            </span>
-            <div className="flex flex-wrap items-center gap-4">
-              <a
-                href={content.operator.socials.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-orange-400"
-              >
-                GitHub
-              </a>
-              <a
-                href={content.operator.socials.x}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-orange-400"
-              >
-                X
-              </a>
-              <a
-                href={content.operator.socials.discord}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-orange-400"
-              >
-                Discord
-              </a>
-              <button
-                type="button"
-                onClick={() => setTosOpen(true)}
-                className="uppercase hover:text-orange-400"
-              >
-                Terms of Service
-              </button>
+              <div className="flex items-center justify-between border border-[#FF9900]/25 bg-black/60 px-3 py-1.5">
+                <Toggle checked={liveFx} onChange={setLiveFx} label="LIVE TICK" color="orange" size="sm" />
+                <Button
+                  variant="terminal"
+                  size="sm"
+                  loading={github.loading || discord.loading}
+                  onClick={handleSync}
+                >
+                  <RefreshCw className="mr-1 inline h-3 w-3" />
+                  SYNC
+                </Button>
+              </div>
             </div>
           </div>
-        </footer>
+        </div>
       </div>
+
+      {/* Operational Banner */}
+      <EmergencyBanner
+        text="SONIMP OPERATOR NET ACTIVE"
+        subtext="CLICK ANY MONITOR CHANNEL OR GUILD FEED TO OPEN INTERACTIVE DOSSIER & COMMISSION BUILDER"
+        severity="warning"
+        visible
+      />
+
+      {/* Full-Bleed Asymmetric Console Grid */}
+      <div className="mx-auto grid max-w-[1680px] gap-4 px-4 pt-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:px-8">
+        {/* Main Wide Deck */}
+        <div className="grid gap-4">
+          {/* 3-Column Tall Channel Monitor Wall */}
+          <section aria-label="Primary domain monitors" className="grid gap-4 xl:grid-cols-3">
+            {domainChannels.map((channel, index) => (
+              <DomainChannelCard
+                key={channel.id}
+                channel={channel}
+                index={index}
+                tick={tick}
+                onSelect={() => setActiveDrawer(channel.id)}
+              />
+            ))}
+          </section>
+
+          {/* Split Telemetry Row: Consensus Braid + Signal Log Deck */}
+          <section className="grid gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(19rem,0.95fr)]">
+            <Card
+              variant="video"
+              eyebrow="operator consensus"
+              title="Domain readiness braid"
+              subtitle="Live status across Software Engineering, Atmospheric Science, and Discord Operations."
+            >
+              <OperatorConsensusBraid votes={consensusVotes} nodeLines={consensusLines} />
+            </Card>
+
+            <Card
+              variant="hud"
+              eyebrow="signal telemetry"
+              title="Live relay & operational log"
+              subtitle="Real-time GitHub, Discord widget, and runtime content.json telemetry."
+            >
+              <div className="grid gap-4">
+                <div className="grid gap-3 xl:grid-cols-[auto_1fr_auto] xl:items-center">
+                  <SegmentDisplay
+                    value={discord.totalOnline}
+                    format="raw"
+                    digits={3}
+                    size="lg"
+                    color="orange"
+                    label="ACTIVE"
+                  />
+                  <div className="border border-white/10 px-3 py-2">
+                    <div className="text-[9px] uppercase tracking-[0.22em] text-white/40" style={monoFont}>
+                      data feed
+                    </div>
+                    <div
+                      className="mt-2 text-[1.05rem] uppercase tracking-[0.12em] text-[#00F6FF]"
+                      style={displayFont}
+                    >
+                      {source === "LIVE_JSON" ? "content.json live" : "bundled fallback"}
+                    </div>
+                  </div>
+                  <div className="border border-[#FF2B1D]/25 bg-black/70 px-3 py-2 xl:min-w-[11rem]">
+                    <div className="text-[9px] uppercase tracking-[0.2em] text-white/35" style={monoFont}>
+                      commissions
+                    </div>
+                    <div
+                      className="mt-2 text-[1.4rem] uppercase leading-none tracking-[0.08em] text-[#7FFF9F]"
+                      style={displayFont}
+                    >
+                      open
+                    </div>
+                    <div className="mt-2 text-[9px] uppercase tracking-[0.16em] text-white/45" style={monoFont}>
+                      discord // tech support
+                    </div>
+                  </div>
+                </div>
+
+                <TerminalDisplay
+                  title="SONIMP.LOG"
+                  lines={terminalWindow}
+                  color="cyan"
+                  showLineNumbers
+                  prompt=">"
+                  maxHeight="320px"
+                  className="bg-black/80"
+                />
+              </div>
+            </Card>
+          </section>
+
+          {/* 4-Column SurveillanceGrid for Live Discord Guilds */}
+          <section aria-label="Live Discord guild feeds">
+            <Card
+              variant="default"
+              eyebrow="community array"
+              title="Managed Discord guild monitors"
+              subtitle="Live online presence via Discord Widget API. Click any feed to open full community operations."
+            >
+              <SurveillanceGrid
+                feeds={surveillanceFeeds}
+                columns={4}
+                color="orange"
+                title="DISCORD GUILD FEEDS"
+                className="border-none"
+              />
+            </Card>
+          </section>
+        </div>
+
+        {/* Right 22rem Tactical Sidebar */}
+        <aside className="grid content-start gap-4">
+          <Card
+            variant="alert"
+            eyebrow="phase bus"
+            title="Domain load rails"
+            subtitle="Live telemetry rails across Software, Atmospheric Data, and Discord Ops."
+          >
+            <div className="grid grid-cols-3 gap-2">
+              <PhaseRailColumn title="SOFT" tick={tick} offset={0} />
+              <PhaseRailColumn title="ENV" tick={tick} offset={1} />
+              <PhaseRailColumn title="OPS" tick={tick} offset={2} />
+            </div>
+          </Card>
+
+          <Card
+            variant="video"
+            eyebrow="operator status"
+            title="Tactical clearance"
+            subtitle="Dedicated status stamp & direct commission access."
+          >
+            <div className="grid gap-3">
+              <StatusStamp
+                text={tick % 5 === 0 ? "PRIORITY" : "AVAILABLE"}
+                color={tick % 5 === 0 ? "orange" : "green"}
+                subtitle="sonimp.com // open"
+                bordered
+                doubleBordered
+                className="min-h-[12rem]"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="border border-[#FF9900]/20 bg-black/60 px-3 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.22em] text-white/35" style={monoFont}>
+                    members
+                  </div>
+                  <div className="mt-1 text-[1.1rem] uppercase tracking-[0.14em] text-[#FF9900]" style={displayFont}>
+                    {discord.totalMembers}
+                  </div>
+                </div>
+                <div className="border border-[#FF9900]/20 bg-black/60 px-3 py-2">
+                  <div className="text-[8px] uppercase tracking-[0.22em] text-white/35" style={monoFont}>
+                    studies
+                  </div>
+                  <div className="mt-1 text-[1.1rem] uppercase tracking-[0.14em] text-[#7FFF9F]" style={displayFont}>
+                    0{content.envProjects.length}
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="primary" size="sm" fullWidth onClick={() => setActiveDrawer("commissions")}>
+                  QUOTE
+                </Button>
+                <Button variant="terminal" size="sm" fullWidth onClick={() => setTosOpen(true)}>
+                  TERMS
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </aside>
+      </div>
+
+      {/* Interactive Slide-Out Workspace Drawer */}
+      <Drawer
+        open={activeDrawer !== null}
+        onClose={() => setActiveDrawer(null)}
+        side="right"
+        width="min(94vw, 820px)"
+        title={activeDrawer ? drawerMeta[activeDrawer].title : ""}
+        color={activeDrawer ? drawerMeta[activeDrawer].color : "orange"}
+      >
+        {activeDrawer === "projects" && (
+          <ProjectsPanel
+            content={content}
+            liveRepos={github.data?.repos ?? []}
+            githubLoading={github.loading}
+          />
+        )}
+        {activeDrawer === "environment" && <EnvironmentPanel content={content} />}
+        {activeDrawer === "experience" && (
+          <ExperiencePanel
+            content={content}
+            liveOnline={discord.liveOnline}
+            totalOnline={discord.totalOnline}
+            totalMembers={discord.totalMembers}
+            loading={discord.loading}
+            onRefresh={discord.refresh}
+          />
+        )}
+        {activeDrawer === "commissions" && (
+          <CommissionsPanel content={content} onOpenTos={() => setTosOpen(true)} />
+        )}
+      </Drawer>
 
       {/* Terms of Service SystemDialog */}
       <SystemDialog
@@ -328,11 +564,16 @@ function CommandCenter() {
             General terms apply to every commission package. Please review before placing an order.
           </p>
           {content.termsOfService.map((clause, idx) => (
-            <div key={clause.title} className="border border-orange-500/30 bg-black/70 p-3">
-              <p className="mb-1 text-xs font-bold uppercase tracking-wider text-orange-400">
+            <div key={clause.title} className="border border-[#FF9900]/30 bg-black/75 p-3">
+              <p
+                className="mb-1 text-xs font-bold uppercase tracking-wider text-[#FF9900]"
+                style={displayFont}
+              >
                 0{idx + 1}. {clause.title}
               </p>
-              <p className="text-xs leading-relaxed text-neutral-300">{clause.body}</p>
+              <p className="text-xs leading-relaxed text-neutral-300" style={monoFont}>
+                {clause.body}
+              </p>
             </div>
           ))}
         </div>
@@ -344,7 +585,7 @@ function CommandCenter() {
 export default function App() {
   return (
     <NervToastProvider>
-      <CommandCenter />
+      <SurveillanceCommandDeck />
     </NervToastProvider>
   );
 }
