@@ -1,16 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Badge,
   Button,
   Divider,
+  HexGridBackground,
   MonitorOverlay,
   NavigationTabs,
+  NervToastProvider,
+  SegmentDisplay,
   SystemDialog,
+  TargetingContainer,
   TerminalDisplay,
+  Toggle,
+  useToast,
 } from "@mdrbx/nerv-ui";
-import { Github, Twitter } from "lucide-react";
+import { Github, RefreshCw, Twitter } from "lucide-react";
 import DiscordIcon from "./components/DiscordIcon";
-import { OPERATOR, TERMS_OF_SERVICE } from "./data/profile";
+import { useContent } from "./hooks/useContent";
+import { useDiscordStats } from "./hooks/useDiscordStats";
+import { useGitHubStats } from "./hooks/useGitHubStats";
 import CommissionsPanel from "./panels/CommissionsPanel";
 import EnvironmentPanel from "./panels/EnvironmentPanel";
 import ExperiencePanel from "./panels/ExperiencePanel";
@@ -27,99 +35,185 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "commissions", label: "COMMISSIONS" },
 ];
 
-export default function App() {
+function getWibSecondsOfDay(): number {
+  const now = new Date();
+  const wibMs = now.getTime() + 7 * 3600 * 1000;
+  const wib = new Date(wibMs);
+  return wib.getUTCHours() * 3600 + wib.getUTCMinutes() * 60 + wib.getUTCSeconds();
+}
+
+function CommandCenter() {
+  const { addToast } = useToast();
+  const { content, source, reload: reloadContent } = useContent();
+  const github = useGitHubStats(content.operator.githubUsername);
+  const discord = useDiscordStats(content.communityServers);
+
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [tosOpen, setTosOpen] = useState(false);
+  const [wibSeconds, setWibSeconds] = useState<number>(() => getWibSecondsOfDay());
+  const [hudFx, setHudFx] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  });
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setWibSeconds(getWibSecondsOfDay());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const openExternal = (url: string) => {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
+  const handleSyncAll = async () => {
+    await Promise.all([reloadContent(), github.refresh(), discord.refresh()]);
+    addToast({
+      message: "TELEMETRY SYNCHRONIZED — Refreshed content.json, GitHub repos & Discord presence.",
+      variant: "info",
+      duration: 3000,
+    });
+  };
+
   return (
     <div className="relative min-h-screen bg-black text-neutral-100">
-      <MonitorOverlay
-        color="orange"
-        opacity={0.07}
-        density="sparse"
-        animated={false}
-        className="pointer-events-none fixed inset-0 z-0"
-      />
+      {hudFx && (
+        <>
+          <HexGridBackground
+            color="#ff9900"
+            opacity={0.05}
+            hexSize={44}
+            animated={false}
+            className="pointer-events-none fixed inset-0 z-0"
+          />
+          <MonitorOverlay
+            color="orange"
+            opacity={0.08}
+            density="sparse"
+            animated={false}
+            className="pointer-events-none fixed inset-0 z-0"
+          />
+        </>
+      )}
 
       <div className="relative z-10 mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-        {/* Top Console Bar */}
+        {/* Top Operational Console Bar */}
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-orange-500/40 pb-4">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-lg font-bold tracking-widest text-orange-400">
-              {OPERATOR.callsign} // {OPERATOR.handle}
+              {content.operator.callsign} // {content.operator.handle}
             </span>
             <Badge label="ONLINE" variant="success" size="sm" />
+            <Badge
+              label={source === "LIVE_JSON" ? "JSON LIVE" : "JSON CACHED"}
+              variant="info"
+              size="sm"
+            />
           </div>
 
-          <nav aria-label="External links" className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="ghost"
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="hidden sm:block">
+              <SegmentDisplay
+                value={wibSeconds}
+                format="H:MM:SS"
+                color="orange"
+                size="sm"
+                label="WIB UTC+7"
+                blinkSeparator={hudFx}
+              />
+            </div>
+
+            <Toggle
+              checked={hudFx}
+              onChange={setHudFx}
+              label="HUD FX"
+              color="orange"
               size="sm"
-              onClick={() => openExternal(OPERATOR.socials.github)}
-              aria-label="GitHub profile"
-            >
-              <Github className="mr-1.5 inline h-3.5 w-3.5" />
-              GITHUB
-            </Button>
+            />
+
             <Button
-              variant="ghost"
+              variant="terminal"
               size="sm"
-              onClick={() => openExternal(OPERATOR.socials.x)}
-              aria-label="X profile"
+              loading={github.loading || discord.loading}
+              onClick={handleSyncAll}
+              aria-label="Sync live telemetry"
             >
-              <Twitter className="mr-1.5 inline h-3.5 w-3.5" />
-              X
+              <RefreshCw className="mr-1 inline h-3.5 w-3.5" />
+              SYNC
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => openExternal(OPERATOR.socials.discord)}
-              aria-label="Discord profile"
-            >
-              <DiscordIcon size={14} className="mr-1.5 inline" />
-              DISCORD
-            </Button>
-            <Button variant="terminal" size="sm" onClick={() => setTosOpen(true)}>
-              TOS
-            </Button>
-          </nav>
+          </div>
         </header>
 
-        {/* Operator Summary Strip */}
-        <section aria-label="Operator profile" className="mb-6 grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-          <div className="flex flex-col justify-between border border-orange-500/40 bg-neutral-950 p-5">
-            <div>
-              <p className="mb-2 text-xs uppercase tracking-[0.2em] text-orange-400">
-                OPERATOR DOSSIER // SONIMP.COM
-              </p>
-              <h1 className="mb-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                sunny <span className="text-orange-400">({OPERATOR.handle})</span>
-              </h1>
-              <p className="mb-3 text-xs uppercase tracking-wider text-cyan-400">
-                {OPERATOR.role}
-              </p>
-              <p className="text-sm leading-relaxed text-neutral-300">{OPERATOR.summary}</p>
+        {/* Operator Hero Strip */}
+        <section
+          aria-label="Operator profile"
+          className="mb-6 grid gap-4 lg:grid-cols-[1.15fr_1fr]"
+        >
+          <TargetingContainer label="OPERATOR DOSSIER // SONIMP.COM" color="orange">
+            <div className="flex h-full flex-col justify-between bg-neutral-950/90 p-5">
+              <div>
+                <h1 className="mb-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  sunny <span className="text-orange-400">({content.operator.handle})</span>
+                </h1>
+                <p className="mb-3 text-xs uppercase tracking-wider text-cyan-400">
+                  {content.operator.role}
+                </p>
+                <p className="text-sm leading-relaxed text-neutral-300">
+                  {content.operator.summary}
+                </p>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <Button variant="primary" size="sm" onClick={() => setActiveTab("projects")}>
+                  EXPLORE PROJECTS
+                </Button>
+                <Button variant="terminal" size="sm" onClick={() => setActiveTab("commissions")}>
+                  QUOTE BUILDER
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openExternal(content.operator.socials.github)}
+                  aria-label="GitHub profile"
+                >
+                  <Github className="mr-1 inline h-3.5 w-3.5" />
+                  GITHUB
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openExternal(content.operator.socials.x)}
+                  aria-label="X profile"
+                >
+                  <Twitter className="mr-1 inline h-3.5 w-3.5" />
+                  X
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openExternal(content.operator.socials.discord)}
+                  aria-label="Discord profile"
+                >
+                  <DiscordIcon size={14} className="mr-1 inline" />
+                  DISCORD
+                </Button>
+              </div>
             </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button variant="primary" size="sm" onClick={() => setActiveTab("projects")}>
-                VIEW PROJECTS
-              </Button>
-              <Button variant="terminal" size="sm" onClick={() => setActiveTab("commissions")}>
-                COMMISSION BOARD
-              </Button>
-            </div>
-          </div>
+          </TargetingContainer>
 
           <TerminalDisplay
-            title="SYSTEM BRIEF"
+            title="LIVE SYSTEM BRIEF"
             color="green"
             prompt=">"
-            showCursor={false}
-            lines={[...OPERATOR.terminalLines]}
+            typewriter={hudFx}
+            typeSpeed={18}
+            lineDelay={180}
+            showCursor={hudFx}
+            lines={[
+              ...content.operator.terminalLines,
+              `LIVE REPOS: ${github.data ? github.data.publicRepos : "..."} // GUILDS ONLINE: ${discord.totalOnline}`,
+            ]}
           />
         </section>
 
@@ -135,12 +229,36 @@ export default function App() {
           </div>
 
           <main>
-            {activeTab === "overview" && <OverviewPanel />}
-            {activeTab === "projects" && <ProjectsPanel />}
-            {activeTab === "environment" && <EnvironmentPanel />}
-            {activeTab === "experience" && <ExperiencePanel />}
+            {activeTab === "overview" && (
+              <OverviewPanel
+                content={content}
+                github={github.data}
+                githubLoading={github.loading}
+                githubError={github.error}
+                discordOnline={discord.totalOnline}
+                discordMembers={discord.totalMembers}
+              />
+            )}
+            {activeTab === "projects" && (
+              <ProjectsPanel
+                content={content}
+                liveRepos={github.data?.repos ?? []}
+                githubLoading={github.loading}
+              />
+            )}
+            {activeTab === "environment" && <EnvironmentPanel content={content} />}
+            {activeTab === "experience" && (
+              <ExperiencePanel
+                content={content}
+                liveOnline={discord.liveOnline}
+                totalOnline={discord.totalOnline}
+                totalMembers={discord.totalMembers}
+                loading={discord.loading}
+                onRefresh={discord.refresh}
+              />
+            )}
             {activeTab === "commissions" && (
-              <CommissionsPanel onOpenTos={() => setTosOpen(true)} />
+              <CommissionsPanel content={content} onOpenTos={() => setTosOpen(true)} />
             )}
           </main>
         </section>
@@ -150,12 +268,12 @@ export default function App() {
           <Divider color="orange" />
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-400">
             <span>
-              &copy; {new Date().getFullYear()} {OPERATOR.callsign} ({OPERATOR.handle}) ·
-              sonimp.com
+              &copy; {new Date().getFullYear()} {content.operator.callsign} (
+              {content.operator.handle}) · sonimp.com
             </span>
             <div className="flex flex-wrap items-center gap-4">
               <a
-                href={OPERATOR.socials.github}
+                href={content.operator.socials.github}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-orange-400"
@@ -163,7 +281,7 @@ export default function App() {
                 GitHub
               </a>
               <a
-                href={OPERATOR.socials.x}
+                href={content.operator.socials.x}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-orange-400"
@@ -171,7 +289,7 @@ export default function App() {
                 X
               </a>
               <a
-                href={OPERATOR.socials.discord}
+                href={content.operator.socials.discord}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-orange-400"
@@ -199,7 +317,7 @@ export default function App() {
         declineText="CLOSE"
         onAccept={() => {
           setTosOpen(false);
-          openExternal(OPERATOR.socials.discord);
+          openExternal(content.operator.socials.discord);
         }}
         onDecline={() => setTosOpen(false)}
         onClose={() => setTosOpen(false)}
@@ -209,7 +327,7 @@ export default function App() {
           <p className="text-xs text-neutral-300">
             General terms apply to every commission package. Please review before placing an order.
           </p>
-          {TERMS_OF_SERVICE.map((clause, idx) => (
+          {content.termsOfService.map((clause, idx) => (
             <div key={clause.title} className="border border-orange-500/30 bg-black/70 p-3">
               <p className="mb-1 text-xs font-bold uppercase tracking-wider text-orange-400">
                 0{idx + 1}. {clause.title}
@@ -220,5 +338,13 @@ export default function App() {
         </div>
       </SystemDialog>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <NervToastProvider>
+      <CommandCenter />
+    </NervToastProvider>
   );
 }

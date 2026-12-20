@@ -1,93 +1,90 @@
-import { useEffect, useState } from "react";
-import { Badge, Button, Card } from "@mdrbx/nerv-ui";
-import { ExternalLink } from "lucide-react";
-import { COMMUNITY_SERVERS } from "../data/profile";
+import {
+  Badge,
+  Button,
+  Card,
+  Gauge,
+  SyncProgressBar,
+  useToast,
+} from "@mdrbx/nerv-ui";
+import { ExternalLink, RefreshCw } from "lucide-react";
+import type { SiteContent } from "../types/content";
 
-type GuildStats = { online: number };
+type ExperiencePanelProps = {
+  content: SiteContent;
+  liveOnline: Record<string, number>;
+  totalOnline: number;
+  totalMembers: number;
+  loading: boolean;
+  onRefresh: () => Promise<void>;
+};
 
-const STATS_KEY_PREFIX = "discord-guild-stats";
-const REFRESH_MS = 60_000;
+export default function ExperiencePanel({
+  content,
+  liveOnline,
+  totalOnline,
+  totalMembers,
+  loading,
+  onRefresh,
+}: ExperiencePanelProps) {
+  const { addToast } = useToast();
 
-function getCachedStats(guildId: string): GuildStats | null {
-  try {
-    const raw = localStorage.getItem(`${STATS_KEY_PREFIX}-${guildId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as GuildStats & { fetchedAt: number };
-    if (Date.now() - parsed.fetchedAt > REFRESH_MS) return null;
-    return { online: parsed.online };
-  } catch {
-    return null;
-  }
-}
-
-function saveCachedStats(guildId: string, stats: GuildStats) {
-  try {
-    localStorage.setItem(
-      `${STATS_KEY_PREFIX}-${guildId}`,
-      JSON.stringify({ ...stats, fetchedAt: Date.now() }),
-    );
-  } catch {
-    // Ignore unavailable storage
-  }
-}
-
-export default function ExperiencePanel() {
-  const [guildStats, setGuildStats] = useState<Record<string, GuildStats>>({});
-
-  useEffect(() => {
-    const guildIds = COMMUNITY_SERVERS.filter((s) => s.guildId).map((s) => s.guildId!);
-    let cancelled = false;
-
-    const loadStats = async (guildId: string, useCache = true) => {
-      if (useCache) {
-        const cached = getCachedStats(guildId);
-        if (cached) {
-          if (!cancelled) setGuildStats((prev) => ({ ...prev, [guildId]: cached }));
-          return;
-        }
-      }
-      try {
-        const res = await fetch(`https://discord.com/api/guilds/${guildId}/widget.json`);
-        if (!res.ok) return;
-        const data = (await res.json()) as { presence_count?: number };
-        if (typeof data.presence_count === "number") {
-          const stats: GuildStats = { online: data.presence_count };
-          saveCachedStats(guildId, stats);
-          if (!cancelled) setGuildStats((prev) => ({ ...prev, [guildId]: stats }));
-        }
-      } catch {
-        // Fallback to static snapshot when widget is unreachable
-      }
-    };
-
-    guildIds.forEach((id) => void loadStats(id));
-    const timer = window.setInterval(
-      () => guildIds.forEach((id) => void loadStats(id, false)),
-      REFRESH_MS,
-    );
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
+  const handleRefresh = async () => {
+    await onRefresh();
+    addToast({
+      message: `DISCORD TELEMETRY SYNCED — ${totalOnline} active users across monitored guilds.`,
+      variant: "success",
+      duration: 3000,
+    });
+  };
 
   return (
     <div className="space-y-6">
-      <Card
-        eyebrow="3+ YEARS ACTIVE"
-        title="COMMUNITY & DISCORD SERVER OPERATIONS"
-        variant="hud"
-      >
-        <p className="text-sm leading-relaxed text-neutral-300">
-          Server architecture, moderation tooling, staffing, and community operations across JKT48V
-          fanbases, indie VTuber servers, and automation workspaces.
-        </p>
-      </Card>
+      <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
+        <Card
+          eyebrow="3+ YEARS ACTIVE"
+          title="COMMUNITY & DISCORD SERVER OPERATIONS"
+          variant="hud"
+          footer={
+            <Button variant="terminal" size="sm" loading={loading} onClick={handleRefresh}>
+              <RefreshCw className="mr-1.5 inline h-3.5 w-3.5" />
+              SYNC LIVE PRESENCE
+            </Button>
+          }
+        >
+          <p className="text-sm leading-relaxed text-neutral-300">
+            Server architecture, moderation tooling, staffing, and community operations across
+            JKT48V fanbases, indie VTuber servers, and automation workspaces. Live online presence
+            updates automatically every 60 seconds via Discord Widget API.
+          </p>
+        </Card>
+
+        <Card eyebrow="AGGREGATE" title="ONLINE NOW" variant="hud">
+          <div className="flex justify-center">
+            <Gauge
+              value={totalOnline}
+              min={0}
+              max={Math.max(400, totalOnline + 50)}
+              label="PRESENCE"
+              color="green"
+              size={140}
+              variant="ring"
+              showTicks
+            />
+          </div>
+          <p className="mt-2 text-center text-xs text-neutral-400">
+            {totalOnline} / {totalMembers} TOTAL MEMBERS
+          </p>
+        </Card>
+      </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {COMMUNITY_SERVERS.map((srv) => {
-          const live = srv.guildId ? guildStats[srv.guildId] : null;
-          const onlineCount = live ? String(live.online) : srv.online;
+        {content.communityServers.map((srv) => {
+          const live = srv.guildId !== undefined ? liveOnline[srv.guildId] : undefined;
+          const onlineCount = live ?? srv.online;
+          const ratio =
+            srv.members && onlineCount
+              ? Math.min(100, Math.round((onlineCount / srv.members) * 100))
+              : 0;
 
           return (
             <Card
@@ -118,10 +115,27 @@ export default function ExperiencePanel() {
                 {srv.members && (
                   <Badge label={`${srv.members} MEMBERS`} variant="info" size="sm" />
                 )}
-                {onlineCount && (
-                  <Badge label={`${onlineCount} ONLINE`} variant="success" size="sm" />
+                {onlineCount !== undefined && (
+                  <Badge
+                    label={`${onlineCount} ONLINE${live !== undefined ? " (LIVE)" : ""}`}
+                    variant="success"
+                    size="sm"
+                  />
                 )}
               </div>
+
+              {srv.members && onlineCount !== undefined && (
+                <div className="mb-3">
+                  <SyncProgressBar
+                    value={ratio}
+                    label="ACTIVE RATIO"
+                    showPercentage
+                    blocks={16}
+                    blockHeight={10}
+                  />
+                </div>
+              )}
+
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-orange-400">
                 {srv.role}
               </p>
