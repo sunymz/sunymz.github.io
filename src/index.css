@@ -1,57 +1,127 @@
-@import "@mdrbx/nerv-ui/styles.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --font-nerv-display: "Oswald", "Barlow Condensed", sans-serif;
-  --font-nerv-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-nerv-body: "Barlow Condensed", system-ui, sans-serif;
-}
-
 @layer base {
-  html {
-    background-color: #000000;
-    color: #ff9900;
+  :root {
+    --background: 210 45% 98%;
+    --foreground: 218 42% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 218 42% 13%;
+    --primary: 217 90% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 212 36% 94%;
+    --secondary-foreground: 218 42% 13%;
+    --muted: 212 36% 94%;
+    --muted-foreground: 218 22% 35%;
+    --accent: 168 88% 26%;
+    --accent-foreground: 0 0% 100%;
+    --border: 214 28% 86%;
+    --input: 214 28% 86%;
+    --ring: 168 88% 26%;
+    color-scheme: light;
+  }
+
+  .dark {
+    --background: 216 50% 7%;
+    --foreground: 213 47% 95%;
+    --card: 216 48% 10%;
+    --card-foreground: 213 47% 95%;
+    --primary: 217 92% 56%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 216 42% 14%;
+    --secondary-foreground: 213 47% 95%;
+    --muted: 216 42% 14%;
+    --muted-foreground: 215 24% 69%;
+    --accent: 166 92% 54%;
+    --accent-foreground: 216 50% 7%;
+    --border: 216 38% 19%;
+    --input: 216 38% 19%;
+    --ring: 166 92% 54%;
     color-scheme: dark;
   }
 
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    caret-color: hsl(var(--accent));
+    text-underline-offset: 0.22em;
+  }
+
   body {
+    @apply bg-background text-foreground font-sans antialiased;
     margin: 0;
-    background-color: #000000;
-    color: #ff9900;
-    font-family: var(--font-nerv-mono);
+  }
+
+  section[id] {
+    scroll-margin-top: 5.25rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  code,
+  pre {
+    @apply font-mono;
   }
 
   :focus-visible {
-    outline: 2px solid #ff9900;
+    outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
+}
 
-  ::selection {
-    background: rgba(255, 153, 0, 0.3);
-    color: #ffffff;
+@layer components {
+  .section-container {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-accent-foreground transition-colors hover:opacity-90;
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-accent hover:text-accent;
+  }
+
+  .tag-pill {
+    @apply inline-flex items-center rounded-md border border-accent/25 bg-accent/10 px-2.5 py-0.5 font-mono text-xs text-accent;
+  }
+
+  .social-btn {
+    @apply inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-accent hover:text-accent;
   }
 }
 
-/* Deterministic overlay z-index hierarchy:
-   - Workspace Drawer: z-index 60
-   - Centered Modals (Project Inspector / TOS SystemDialog): z-index 80
-   - Toast notifications: z-index 95 */
-body > div.fixed.inset-0.z-50 {
-  z-index: 60;
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
-#nerv-inspector-portal > div.fixed.inset-0 {
-  z-index: 75;
+::-webkit-scrollbar-track {
+  background: hsl(var(--background));
 }
 
-#nerv-tos-portal > div.fixed.inset-0 {
-  z-index: 85;
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 4px;
 }
 
-body > div.fixed.bottom-4.right-4 {
-  z-index: 95;
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--accent));
+}
+
+::selection {
+  background: hsl(var(--accent) / 0.24);
+  color: hsl(var(--foreground));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -61,6 +131,9 @@ body > div.fixed.bottom-4.right-4 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  }
+
+  html {
+    scroll-behavior: auto;
   }
 }

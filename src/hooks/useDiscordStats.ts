@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { CommunityServer } from "../types/content";
+import type { CommunityServerItem } from "../data/siteData";
 
 type CachedGuild = { online: number; fetchedAt: number };
 
 const CACHE_PREFIX = "discord-guild-stats";
 const REFRESH_MS = 60_000;
 
-export function useDiscordStats(servers: CommunityServer[]) {
+export function useDiscordStats(servers: CommunityServerItem[]) {
   const [liveOnline, setLiveOnline] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
 
   const guildIds = useMemo(
     () => servers.filter((s) => s.guildId).map((s) => s.guildId!),
@@ -17,7 +16,6 @@ export function useDiscordStats(servers: CommunityServer[]) {
 
   const fetchAll = useCallback(
     async (force = false) => {
-      setLoading(true);
       await Promise.all(
         guildIds.map(async (guildId) => {
           const key = `${CACHE_PREFIX}-${guildId}`;
@@ -32,7 +30,7 @@ export function useDiscordStats(servers: CommunityServer[]) {
                 }
               }
             } catch {
-              // ignore storage error
+              // storage unavailable
             }
           }
 
@@ -49,15 +47,14 @@ export function useDiscordStats(servers: CommunityServer[]) {
                   JSON.stringify({ online: count, fetchedAt: Date.now() }),
                 );
               } catch {
-                // ignore storage error
+                // storage unavailable
               }
             }
           } catch {
-            // fallback to static count
+            // widget unreachable or disabled; retain fallback value
           }
         }),
       );
-      setLoading(false);
     },
     [guildIds],
   );
@@ -86,7 +83,5 @@ export function useDiscordStats(servers: CommunityServer[]) {
     liveOnline,
     totalMembers,
     totalOnline,
-    loading,
-    refresh: () => fetchAll(true),
   };
 }

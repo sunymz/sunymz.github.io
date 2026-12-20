@@ -15,9 +15,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
-            if (id.includes("@mdrbx/nerv-ui")) return "vendor-nerv";
-            if (id.includes("framer-motion")) return "vendor-motion";
-            if (id.includes("react-dom") || /node_modules\/react\//.test(id)) {
+            if (id.includes("react-dom") || /node_modules[\\/]react[\\/]/.test(id)) {
               return "vendor-react";
             }
           }
