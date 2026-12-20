@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Badge,
   Button,
   Card,
   Divider,
-  Drawer,
   InputField,
   SelectMenu,
+  SystemDialog,
   WireframeLoader,
 } from "@mdrbx/nerv-ui";
 import { ExternalLink, Star } from "lucide-react";
@@ -17,9 +17,11 @@ type ProjectsPanelProps = {
   content: SiteContent;
   liveRepos: LiveGitHubRepo[];
   githubLoading: boolean;
+  inspectorPortal?: Element | null;
+  onInspectorChange?: (open: boolean) => void;
 };
 
-interface UnifiedProject {
+export interface UnifiedProject {
   id: string;
   name: string;
   link: string;
@@ -37,10 +39,28 @@ export default function ProjectsPanel({
   content,
   liveRepos,
   githubLoading,
+  inspectorPortal,
+  onInspectorChange,
 }: ProjectsPanelProps) {
   const [query, setQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState("ALL");
   const [selected, setSelected] = useState<UnifiedProject | null>(null);
+
+  useEffect(() => {
+    onInspectorChange?.(selected !== null);
+  }, [selected, onInspectorChange]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setSelected(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [selected]);
 
   const combined = useMemo<UnifiedProject[]>(() => {
     const curated: UnifiedProject[] = content.notableProjects.map((p: ProjectItem) => ({
@@ -211,26 +231,41 @@ export default function ProjectsPanel({
         </div>
       </Card>
 
-      {/* Slide-out Project Inspector Drawer */}
-      <Drawer
+      {/* Centered Project Inspector Pop-up Modal (replaces nested Drawer-on-Drawer) */}
+      <SystemDialog
         open={selected !== null}
+        title={selected ? `INSPECT // ${selected.name.toUpperCase()}` : "PROJECT INSPECTOR"}
+        severity="normal"
+        acceptText="OPEN GITHUB REPO"
+        declineText="CLOSE"
+        onAccept={() => {
+          if (selected) openUrl(selected.link);
+        }}
+        onDecline={() => setSelected(null)}
         onClose={() => setSelected(null)}
-        side="right"
-        width="420px"
-        title={selected ? `INSPECT // ${selected.name.toUpperCase()}` : "INSPECTOR"}
-        color="cyan"
+        portalContainer={inspectorPortal}
+        className="!max-w-xl shadow-[0_0_40px_rgba(0,246,255,0.18)]"
       >
         {selected && (
-          <div className="space-y-4 text-sm text-neutral-200">
-            <div className="flex flex-wrap gap-2">
-              <Badge label={selected.source} variant="warning" size="sm" />
-              <Badge label={selected.visibility} variant="info" size="sm" />
-              {selected.stars !== undefined && (
-                <Badge label={`${selected.stars} STARS`} variant="success" size="sm" />
-              )}
-              {selected.forks !== undefined && (
-                <Badge label={`${selected.forks} FORKS`} variant="default" size="sm" />
-              )}
+          <div className="space-y-4 text-left text-sm text-neutral-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Badge label={selected.source} variant="warning" size="sm" />
+                <Badge label={selected.visibility} variant="info" size="sm" />
+                {selected.stars !== undefined && (
+                  <Badge label={`${selected.stars} STARS`} variant="success" size="sm" />
+                )}
+                {selected.forks !== undefined && (
+                  <Badge label={`${selected.forks} FORKS`} variant="default" size="sm" />
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="border border-nerv-mid-gray px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest text-nerv-orange hover:border-nerv-orange hover:bg-nerv-dark-gray"
+              >
+                [ESC]
+              </button>
             </div>
 
             <p className="leading-relaxed text-neutral-300">{selected.summary}</p>
@@ -252,21 +287,20 @@ export default function ProjectsPanel({
               </div>
             </div>
 
-            <Divider color="cyan" />
-
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" size="sm" onClick={() => openUrl(selected.link)}>
-                OPEN GITHUB REPO <ExternalLink className="ml-1 inline h-3 w-3" />
-              </Button>
-              {selected.steam && (
-                <Button variant="terminal" size="sm" onClick={() => openUrl(selected.steam!)}>
+            {selected.steam && (
+              <div className="pt-1">
+                <Button
+                  variant="terminal"
+                  size="sm"
+                  onClick={() => openUrl(selected.steam!)}
+                >
                   OPEN ON STEAM <ExternalLink className="ml-1 inline h-3 w-3" />
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
-      </Drawer>
+      </SystemDialog>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Badge,
   Button,
   Card,
   Drawer,
@@ -35,6 +36,13 @@ import ProjectsPanel from "./panels/ProjectsPanel";
 
 type DrawerKey = "projects" | "environment" | "experience" | "commissions" | null;
 
+const DRAWER_TABS: { id: Exclude<DrawerKey, null>; label: string }[] = [
+  { id: "projects", label: "CH-00 PROJECTS" },
+  { id: "environment", label: "CH-01 ATMOSPHERE" },
+  { id: "experience", label: "GUILD OPS" },
+  { id: "commissions", label: "CH-02 COMMISSIONS" },
+];
+
 function formatWibClock(): string {
   const now = new Date();
   const wib = new Date(now.getTime() + 7 * 3600 * 1000);
@@ -50,11 +58,59 @@ function SurveillanceCommandDeck() {
   const [tick, setTick] = useState(0);
   const [clock, setClock] = useState(() => formatWibClock());
   const [activeDrawer, setActiveDrawer] = useState<DrawerKey>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [tosOpen, setTosOpen] = useState(false);
+  const [inspectorPortal, setInspectorPortal] = useState<HTMLDivElement | null>(null);
+  const [tosPortal, setTosPortal] = useState<HTMLDivElement | null>(null);
   const [liveFx, setLiveFx] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   });
+
+  // Create dedicated high-z-index portal roots on document.body so centered modals
+  // (Project Inspector & TOS) always stack cleanly above an open Workspace Drawer.
+  useEffect(() => {
+    const inspectorEl = document.createElement("div");
+    inspectorEl.id = "nerv-inspector-portal";
+    document.body.appendChild(inspectorEl);
+    setInspectorPortal(inspectorEl);
+
+    const tosEl = document.createElement("div");
+    tosEl.id = "nerv-tos-portal";
+    document.body.appendChild(tosEl);
+    setTosPortal(tosEl);
+
+    return () => {
+      inspectorEl.remove();
+      tosEl.remove();
+    };
+  }, []);
+
+  // Lock background page scroll whenever any pop-up Drawer or Modal is open
+  useEffect(() => {
+    const anyOverlayOpen = activeDrawer !== null || tosOpen || inspectorOpen;
+    if (!anyOverlayOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activeDrawer, tosOpen, inspectorOpen]);
+
+  // LIFO Escape key dismissal: TOS modal -> Project Inspector -> Workspace Drawer
+  useEffect(() => {
+    if (!tosOpen && activeDrawer === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (tosOpen) {
+        setTosOpen(false);
+      } else if (!inspectorOpen && activeDrawer !== null) {
+        setActiveDrawer(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tosOpen, inspectorOpen, activeDrawer]);
 
   useEffect(() => {
     const clockTimer = window.setInterval(() => setClock(formatWibClock()), 1000);
@@ -215,10 +271,10 @@ function SurveillanceCommandDeck() {
     Exclude<DrawerKey, null>,
     { title: string; color: "cyan" | "orange" | "green" }
   > = {
-    projects: { title: "CH-00 // SOFTWARE ENGINEERING & LIVE GITHUB", color: "cyan" },
-    environment: { title: "CH-01 // ENVIRONMENTAL SCIENCE & AIR QUALITY", color: "orange" },
-    experience: { title: "GUILD TELEMETRY // DISCORD OPERATIONS", color: "green" },
-    commissions: { title: "CH-02 // INTERACTIVE COMMISSION QUOTE BUILDER", color: "orange" },
+    projects: { title: "CH-00 // PROJECTS & LIVE GITHUB", color: "cyan" },
+    environment: { title: "CH-01 // ATMOSPHERIC RESEARCH", color: "orange" },
+    experience: { title: "GUILD OPS // DISCORD TELEMETRY", color: "green" },
+    commissions: { title: "CH-02 // COMMISSION BUILDER", color: "orange" },
   };
 
   return (
@@ -517,15 +573,37 @@ function SurveillanceCommandDeck() {
         open={activeDrawer !== null}
         onClose={() => setActiveDrawer(null)}
         side="right"
-        width="min(94vw, 820px)"
+        width="min(94vw, 840px)"
         title={activeDrawer ? drawerMeta[activeDrawer].title : ""}
         color={activeDrawer ? drawerMeta[activeDrawer].color : "orange"}
+        className="shadow-[-16px_0_48px_rgba(0,0,0,0.85)]"
       >
+        {/* In-Drawer Quick Channel Switcher + TOS trigger */}
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-nerv-mid-gray/60 pb-3">
+          <div className="flex flex-wrap gap-1.5">
+            {DRAWER_TABS.map((tab) => (
+              <Button
+                key={tab.id}
+                variant={activeDrawer === tab.id ? "primary" : "ghost"}
+                size="sm"
+                onClick={() => setActiveDrawer(tab.id)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+          <Button variant="terminal" size="sm" onClick={() => setTosOpen(true)}>
+            TOS
+          </Button>
+        </div>
+
         {activeDrawer === "projects" && (
           <ProjectsPanel
             content={content}
             liveRepos={github.data?.repos ?? []}
             githubLoading={github.loading}
+            inspectorPortal={inspectorPortal}
+            onInspectorChange={setInspectorOpen}
           />
         )}
         {activeDrawer === "environment" && <EnvironmentPanel content={content} />}
@@ -544,7 +622,7 @@ function SurveillanceCommandDeck() {
         )}
       </Drawer>
 
-      {/* Terms of Service SystemDialog */}
+      {/* Terms of Service Centered Modal (portaled at z-85 above open Drawers) */}
       <SystemDialog
         open={tosOpen}
         title="COMMISSION TERMS OF SERVICE"
@@ -558,24 +636,46 @@ function SurveillanceCommandDeck() {
         onDecline={() => setTosOpen(false)}
         onClose={() => setTosOpen(false)}
         showHazardStripes
+        portalContainer={tosPortal}
+        className="!max-w-2xl shadow-[0_0_48px_rgba(255,153,0,0.22)]"
       >
-        <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1 text-left">
-          <p className="text-xs text-neutral-300">
-            General terms apply to every commission package. Please review before placing an order.
-          </p>
-          {content.termsOfService.map((clause, idx) => (
-            <div key={clause.title} className="border border-[#FF9900]/30 bg-black/75 p-3">
-              <p
-                className="mb-1 text-xs font-bold uppercase tracking-wider text-[#FF9900]"
-                style={displayFont}
-              >
-                0{idx + 1}. {clause.title}
-              </p>
-              <p className="text-xs leading-relaxed text-neutral-300" style={monoFont}>
-                {clause.body}
-              </p>
+        <div className="space-y-3 text-left">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-nerv-orange/25 pb-2.5">
+            <div className="flex items-center gap-2">
+              <Badge label="8 CLAUSES" variant="warning" size="sm" />
+              <span className="text-[11px] text-neutral-300" style={monoFont}>
+                Applies to every commission & support order.
+              </span>
             </div>
-          ))}
+            <button
+              type="button"
+              onClick={() => setTosOpen(false)}
+              aria-label="Close Terms of Service"
+              className="border border-nerv-mid-gray bg-black px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-nerv-orange transition-colors hover:border-nerv-orange hover:bg-nerv-dark-gray"
+              style={monoFont}
+            >
+              [X] ESC
+            </button>
+          </div>
+
+          <div className="grid max-h-[54vh] gap-2.5 overflow-y-auto pr-1.5 sm:grid-cols-2">
+            {content.termsOfService.map((clause, idx) => (
+              <div
+                key={clause.title}
+                className="border border-nerv-orange/30 bg-nerv-panel p-3"
+              >
+                <p
+                  className="mb-1 text-xs font-bold uppercase tracking-wider text-nerv-orange"
+                  style={displayFont}
+                >
+                  0{idx + 1}. {clause.title}
+                </p>
+                <p className="text-xs leading-relaxed text-neutral-300" style={monoFont}>
+                  {clause.body}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </SystemDialog>
     </div>

@@ -6,6 +6,7 @@
 :root {
   --font-nerv-display: "Oswald", "Barlow Condensed", sans-serif;
   --font-nerv-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-nerv-body: "Barlow Condensed", system-ui, sans-serif;
 }
 
 @layer base {
@@ -31,6 +32,26 @@
     background: rgba(255, 153, 0, 0.3);
     color: #ffffff;
   }
+}
+
+/* Deterministic overlay z-index hierarchy:
+   - Workspace Drawer: z-index 60
+   - Centered Modals (Project Inspector / TOS SystemDialog): z-index 80
+   - Toast notifications: z-index 95 */
+body > div.fixed.inset-0.z-50 {
+  z-index: 60;
+}
+
+#nerv-inspector-portal > div.fixed.inset-0 {
+  z-index: 75;
+}
+
+#nerv-tos-portal > div.fixed.inset-0 {
+  z-index: 85;
+}
+
+body > div.fixed.bottom-4.right-4 {
+  z-index: 95;
 }
 
 @media (prefers-reduced-motion: reduce) {
